@@ -278,6 +278,11 @@ class TestClientQueryCharacterization:
         assert clientquery.fetch_client_query_results(conn, 7) == {"native": 7}
         assert conn.calls == []  # no REST GET was made
 
+    def test_mixed_type_rows_with_the_same_string_form_count_once(self):
+        # 1 and "1" share str() "1"; None is "None"
+        summary = clientquery.summarize_results({"results": [1, "1", None]}, 1)
+        assert summary["reported_count"] == 2
+
     def test_non_dict_rows_count_by_their_string_form(self):
         summary = clientquery.summarize_results({"results": ["a", "a", "b"]}, 1)
         assert summary["reported_count"] == 2
@@ -290,11 +295,20 @@ class TestClientQueryCharacterization:
         # start, the elapsed check, the remaining-time check, then the final
         # summary's elapsed time
         ticks = iter([0.0, 9.0, 11.0, 11.0])
+
+        def monotonic():
+            try:
+                return next(ticks)
+            except StopIteration:
+                # fail with a reason rather than a bare RuntimeError from the
+                # coroutine machinery
+                raise AssertionError(
+                    "poll_client_query read the clock more often than this test scripted"
+                ) from None
+
         # replace only this module's view of `time`; patching time.monotonic
         # itself would also drive the asyncio event loop's clock
-        monkeypatch.setattr(
-            clientquery, "time", types.SimpleNamespace(monotonic=lambda: next(ticks))
-        )
+        monkeypatch.setattr(clientquery, "time", types.SimpleNamespace(monotonic=monotonic))
 
         async def no_sleep(_):
             raise AssertionError("must not sleep")

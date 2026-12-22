@@ -86,6 +86,9 @@ class TestDoubledCloseBraceCharacterization:
     def test_an_open_brace_inside_a_substitution_is_ordinary(self):
         assert at.parse("x {a{b} y").substitutions == ("a{b",)
 
+    def test_a_leading_bom_is_kept_in_the_text(self):
+        assert at.parse("\ufeffwait {a}").text == "\ufeffwait {<relevance>}"
+
 
 class TestParameters:
     def test_declared_parameters_are_found(self):
@@ -265,3 +268,22 @@ class TestItemId:
         found = bes.item_id(self.parse_item())
         assert len(found) == 12
         assert all(char in "0123456789abcdef" for char in found)
+
+
+class TestCommandLinesCharacterization:
+    """Pins today's command_lines edge cases before it moves upstream (issue #72)."""
+
+    def test_the_end_marker_is_case_sensitive_so_the_block_never_closes(self):
+        lines = at.command_lines("createfile until END\nx\nend\nwait y")
+        assert lines == ["createfile until END", "<file content>"]
+
+    def test_the_end_marker_is_compared_after_strip(self):
+        lines = at.command_lines("createfile until END\nx\n  END  \nwait y")
+        assert lines == ["createfile until END", "<file content>", "wait y"]
+
+    def test_form_feed_and_line_separator_also_split_lines(self):
+        # splitlines(), not split("\n"): a port to split("\n") would change this
+        assert at.command_lines("a\x0cb\u2028c") == ["a", "b", "c"]
+
+    def test_crlf_lines(self):
+        assert at.command_lines("a\r\nb\r\n") == ["a", "b"]

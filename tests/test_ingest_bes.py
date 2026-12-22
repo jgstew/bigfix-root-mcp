@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 import pytest
+from lxml import etree
 
 from tools.ingest import bes
 
@@ -110,3 +111,36 @@ class TestReading:
         result = bes.extract(tmp_path)
         assert result.unparsable == ["bad.BES"]
         assert [i.path for i in result.items] == ["good.bes"]
+
+
+class TestParseBesCharacterization:
+    """Pins today's parse_bes edge cases before it moves upstream (issue #72)."""
+
+    def test_a_bom_and_crlf_parse_and_crlf_in_relevance_becomes_lf(self):
+        data = (
+            b'\xef\xbb\xbf<?xml version="1.0"?>\r\n'
+            b"<BES><Fixlet><Title>T</Title><Relevance>a\r\nb</Relevance></Fixlet></BES>"
+        )
+        (item,) = bes.parse_bes(data, "p.bes")
+        assert [s.relevance for s in item.statements] == ["a\nb"]
+
+    def test_a_default_namespace_silently_drops_the_item(self):
+        # the kind matches by local name, but find("Relevance") misses the
+        # namespaced children, so no statements and no item (follow-up)
+        data = b'<BES xmlns="urn:x"><Fixlet><Title>T</Title><Relevance>a</Relevance></Fixlet></BES>'
+        assert bes.parse_bes(data, "p.bes") == []
+
+    def test_a_control_character_is_an_xml_syntax_error(self):
+        data = b"<BES><Fixlet><Title>T\x01</Title><Relevance>a</Relevance></Fixlet></BES>"
+        with pytest.raises(etree.XMLSyntaxError):
+            bes.parse_bes(data, "p.bes")
+
+    def test_several_items_keep_document_order_and_blank_relevance_is_dropped(self):
+        data = (
+            b"<BES><Fixlet><Title>F</Title><Relevance>a</Relevance>"
+            b"<Relevance>  </Relevance></Fixlet>"
+            b"<Task><Title>K</Title><Relevance>b</Relevance></Task></BES>"
+        )
+        items = bes.parse_bes(data, "p.bes")
+        assert [(i.kind, i.title) for i in items] == [("Fixlet", "F"), ("Task", "K")]
+        assert [s.relevance for s in items[0].statements] == ["a"]
