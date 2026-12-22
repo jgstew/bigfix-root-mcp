@@ -406,7 +406,7 @@ Example MCP client config (see [.mcp.json](.mcp.json)):
 
 ## Install / run
 
-Published on [PyPI](https://pypi.org/project/bigfix-root-mcp/). Requires Python 3.11+.
+Published on [PyPI](https://pypi.org/project/bigfix-root-mcp/). Requires Python 3.11.5+.
 
 ### With uv (preferred)
 
@@ -617,7 +617,7 @@ here.
 
 ## Development
 
-Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/) 0.12+. `uv sync`
+Requires Python 3.11.5+ and [uv](https://docs.astral.sh/uv/) 0.12+. `uv sync`
 creates `.venv` from the committed `uv.lock` and installs the `dev` dependency
 group; no manual venv or `pip install -e` step.
 
