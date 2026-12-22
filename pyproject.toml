@@ -193,3 +193,24 @@ ignore = [
     # import time is what is under test.
     "PLC0415",
 ]
+
+[tool.coverage.run]
+# "tools" too: tools/ingest (bes.py, actiontemplate.py) is code due to move
+# upstream, and its coverage is part of what the gate protects
+source = ["bigfix_root_mcp", "tools"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
+# A floor that is only ever raised (issue #72): 96.04% before the
+# characterization tests, 96.83% after them (Python 3.14; 3.13 in CI measures
+# 96.90%), rounded down. Raise it when tests push the total up; never lower it
+# to make a change pass. CI runs `pytest --cov`, which fails below it.
+# precision = 2 because coverage compares the *rounded* total: at the default
+# precision 0, 96.83% displays as 97% and passes a floor of 97.
+precision = 2
+fail_under = 96.83

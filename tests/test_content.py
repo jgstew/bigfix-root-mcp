@@ -251,3 +251,73 @@ def _conn_with(text):
     conn = FakeBESConnection()
     conn.get_responses.append(FakeRESTResult(text=text))
     return conn
+
+
+class TestRelevanceLiteralCharacterization:
+    """Pins today's _relevance_literal before it moves upstream (issue #72).
+
+    Known disagreement, decided later in bigfix-content-common: a literal `"`
+    is refused, although relevance's own `%22` escape works.
+    """
+
+    def test_a_literal_double_quote_is_refused(self):
+        with pytest.raises(ValueError, match="double quote"):
+            content._relevance_literal('say "hi"')
+
+    def test_percent_22_passes_through_unchanged(self):
+        assert content._relevance_literal("Say %22Hi%22") == "say %22hi%22"
+
+    def test_non_strings_are_stringified(self):
+        assert content._relevance_literal(42) == "42"
+
+    def test_other_punctuation_passes_through(self):
+        assert content._relevance_literal("A&B {x} 'y' %") == "a&b {x} 'y' %"
+
+    def test_content_search_refuses_a_quote_too(self):
+        with pytest.raises(ValueError, match="double quote"):
+            content.build_content_search_relevance("fixlet", 'a"b')
+
+
+class TestIntIdCharacterization:
+    @pytest.mark.parametrize("bad", ["7/../8", None, "x"])
+    def test_non_integer_ids_are_refused(self, bad):
+        with pytest.raises(ValueError, match="computer_id must be an integer"):
+            content.get_computer(_conn_with("<BESAPI/>"), bad)
+
+    def test_numeric_string_is_accepted(self):
+        conn = _conn_with("<BESAPI/>")
+        content.get_computer(conn, "7")
+        assert conn.calls[0][1] == "computer/7"
+
+
+class TestSitePathMapCharacterization:
+    def test_comments_resources_outside_api_site_and_nameless_sites_are_skipped(self):
+        xml = """<BESAPI>
+          <!-- a comment child -->
+          <ExternalSite Resource="https://h:52311/api/other/x"><Name>Other</Name></ExternalSite>
+          <CustomSite Resource="https://h:52311/api/site/custom/NoName"></CustomSite>
+          <CustomSite Resource="https://h:52311/api/site/custom/Empty"><Name></Name></CustomSite>
+          <CustomSite Resource="https://h:52311/api/site/custom/Kept"><Name>Kept</Name></CustomSite>
+        </BESAPI>"""
+        assert content.build_site_path_map(_conn_with(xml)) == {"Kept": ["custom/Kept"]}
+
+
+class TestComputerGroupLookupCharacterization:
+    GROUPS_XML = """<BESAPI>
+      <ComputerGroup Resource="https://h:52311/api/computergroup/master/1">
+        <Name>Alpha</Name></ComputerGroup>
+      <ComputerGroup Resource="https://h:52311/api/computergroup/master/2">
+        <Name>Beta</Name></ComputerGroup>
+    </BESAPI>"""
+
+    def test_a_later_group_is_found_after_skipping_others(self):
+        found = content.get_computer_group_by_name(_conn_with(self.GROUPS_XML), "Beta", "master")
+        assert found == {
+            "name": "Beta",
+            "site_path": "master",
+            "resource": "https://h:52311/api/computergroup/master/2",
+        }
+
+    def test_name_match_is_exact_and_case_sensitive(self):
+        conn = _conn_with(self.GROUPS_XML)
+        assert content.get_computer_group_by_name(conn, "beta", "master") is None

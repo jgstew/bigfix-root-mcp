@@ -159,3 +159,67 @@ def test_reset_connection(monkeypatch):
     )
     with pytest.raises(connection.ConnectionConfigError):
         connection_module.get_connection()
+
+
+class TestLoadConfigCharacterization:
+    """Pins today's config-file walk before it moves to besapi (issue #72)."""
+
+    def test_unparsable_file_is_skipped_with_a_warning(self, monkeypatch, tmp_path, caplog):
+        bad = write_conf(tmp_path / "bad.conf", "no section header here\n")
+        good = write_conf(
+            tmp_path / "good.conf",
+            "[besapi]\nBES_ROOT_SERVER = https://file.example.com:52311\n"
+            "BES_USER_NAME = fileuser\nBES_PASSWORD = filepass\n",
+        )
+        monkeypatch.setattr(connection, "CONFIG_PATHS", [bad, good])
+        with caplog.at_level("WARNING", logger=connection.logger.name):
+            config = connection.load_config()
+        assert config.username == "fileuser"
+        assert "Skipping unparsable config file" in caplog.text
+
+    def test_partial_files_are_merged_first_value_wins(self, monkeypatch, tmp_path):
+        first = write_conf(
+            tmp_path / "first.conf",
+            "[besapi]\nBES_ROOT_SERVER = https://first.example.com:52311\n"
+            "BES_USER_NAME = firstuser\n",
+        )
+        second = write_conf(
+            tmp_path / "second.conf",
+            "[besapi]\nBES_ROOT_SERVER = https://second.example.com:52311\n"
+            "BES_USER_NAME = seconduser\nBES_PASSWORD = secondpass\n",
+        )
+        monkeypatch.setattr(connection, "CONFIG_PATHS", [first, second])
+        config = connection.load_config()
+        assert config.rootserver == "https://first.example.com:52311"
+        assert config.username == "firstuser"
+        assert config.password == "secondpass"
+
+    def test_file_without_besapi_section_is_ignored(self, monkeypatch, tmp_path):
+        other = write_conf(tmp_path / "other.conf", "[other]\nBES_USER_NAME = x\n")
+        monkeypatch.setattr(connection, "CONFIG_PATHS", [other])
+        with pytest.raises(connection.ConnectionConfigError):
+            connection.load_config()
+
+
+def test_get_connection_builds_and_caches_one_connection(monkeypatch):
+    # no live server: BESConnection is replaced by a recorder
+    built = []
+
+    class Recorder:
+        def __init__(self, *args, **kwargs) -> None:
+            built.append((args, kwargs))
+
+    monkeypatch.setenv("BES_ROOT_SERVER", "https://bes.example.com:52311")
+    monkeypatch.setenv("BES_USER_NAME", "envuser")
+    monkeypatch.setenv("BES_PASSWORD", "envpass")
+    monkeypatch.setenv("BES_SSL_VERIFY", "true")
+    monkeypatch.setattr(connection.besapi.besapi, "BESConnection", Recorder)
+    monkeypatch.setattr(connection, "_conn", None)
+    try:
+        first = connection.get_connection()
+        assert connection.get_connection() is first
+    finally:
+        connection.reset_connection()
+    assert built == [
+        (("envuser", "envpass", "https://bes.example.com:52311"), {"verify": True}),
+    ]
