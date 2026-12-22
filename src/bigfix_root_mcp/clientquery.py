@@ -85,7 +85,7 @@ def build_target_xml(
     # Unreachable: the exactly-one-mode guard above already rejected the
     # no-mode case. Spelled out rather than left as a fallthrough so the
     # function cannot silently return None if that guard is ever changed.
-    raise ValueError("Exactly one targeting mode must be provided.")
+    raise ValueError("Exactly one targeting mode must be provided.")  # pragma: no cover
 
 
 def build_client_query_xml(

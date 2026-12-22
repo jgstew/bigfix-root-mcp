@@ -68,7 +68,9 @@ def _relevance_hint(error: str) -> str:
         quoted = ""
         if '"' in error:
             parts = error.split('"')
-            if len(parts) >= 2:
+            # always true once a '"' is present; kept as a guard, so coverage
+            # is told there is no false branch to test
+            if len(parts) >= 2:  # pragma: no branch
                 quoted = parts[1].strip().lower()
 
         if quoted in _LIMIT_OPERATORS:

@@ -61,6 +61,32 @@ class TestSubstitutions:
         assert len(found.substitutions) == 1
 
 
+class TestDoubledCloseBraceCharacterization:
+    """Pins the `}}` handling before it moves upstream (issue #72). Known
+    disagreement, decided later in bigfix-content-common: the runner ends a
+    substitution at the first `}`, while this module reads `}}` as one `}`."""
+
+    def test_a_tripled_close_brace_is_one_literal_then_the_end(self):
+        found = at.parse("x {a}}} y")
+        assert found.substitutions == ("a}",)
+        assert found.text == "x {<relevance>} y"
+
+    def test_a_substitution_ending_in_a_doubled_brace_never_closes(self):
+        script = "x {a}} y"
+        found = at.parse(script)
+        assert found.ambiguous
+        assert found.text == script
+        assert found.substitutions == ()
+
+    def test_a_doubled_close_brace_outside_a_substitution_is_two_characters(self):
+        found = at.parse("echo }} {a}")
+        assert found.text == "echo }} {<relevance>}"
+        assert found.substitutions == ("a",)
+
+    def test_an_open_brace_inside_a_substitution_is_ordinary(self):
+        assert at.parse("x {a{b} y").substitutions == ("a{b",)
+
+
 class TestParameters:
     def test_declared_parameters_are_found(self):
         found = at.parse('parameter "Version"="1.0"\nparameter "Path"="C:/x"\nwait x')

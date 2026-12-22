@@ -77,9 +77,16 @@ jobs:
       - name: uv sync --locked
         run: uv sync --locked
 
-      # flags live in [tool.pytest.ini_options] in pyproject.toml, not here
+      # flags live in [tool.pytest.ini_options] in pyproject.toml, not here.
+      # Coverage is added here rather than to addopts so the local pre-push
+      # pytest hook stays fast; its settings, including the fail_under floor
+      # that fails this step, live in [tool.coverage.*] in pyproject.toml.
       - name: pytest
-        run: uv run --frozen pytest
+        run: uv run --frozen pytest --cov --cov-report=term-missing
+
+      - name: coverage table in the job summary
+        if: ${{ !cancelled() }}
+        run: uv run --frozen coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
 
       - name: uv build (wheel + sdist)
         run: uv build

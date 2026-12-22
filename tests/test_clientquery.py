@@ -1,6 +1,7 @@
 """Unit tests for the client fast query helpers."""
 
 import json
+import types
 
 import pytest
 
@@ -266,3 +267,43 @@ class TestPollClientQuery:
         )
         assert summary["stop_reason"] == "expected_count_reached"
         assert summary["polls"] == 4
+
+
+class TestClientQueryCharacterization:
+    """Pins today's behavior of the besapi candidates (issue #72)."""
+
+    def test_native_client_query_results_is_preferred(self):
+        conn = FakeBESConnection()
+        conn.client_query_results = lambda query_id: {"native": query_id}
+        assert clientquery.fetch_client_query_results(conn, 7) == {"native": 7}
+        assert conn.calls == []  # no REST GET was made
+
+    def test_non_dict_rows_count_by_their_string_form(self):
+        summary = clientquery.summarize_results({"results": ["a", "a", "b"]}, 1)
+        assert summary["reported_count"] == 2
+        assert summary["results"] == ["a", "a", "b"]
+
+    async def test_timeout_reached_while_computing_the_remaining_sleep(self, monkeypatch):
+        # elapsed is just under the timeout at the check, but by the time the
+        # remaining sleep is computed it is gone: stop with "timeout" and do
+        # not sleep at all
+        # start, the elapsed check, the remaining-time check, then the final
+        # summary's elapsed time
+        ticks = iter([0.0, 9.0, 11.0, 11.0])
+        # replace only this module's view of `time`; patching time.monotonic
+        # itself would also drive the asyncio event loop's clock
+        monkeypatch.setattr(
+            clientquery, "time", types.SimpleNamespace(monotonic=lambda: next(ticks))
+        )
+
+        async def no_sleep(_):
+            raise AssertionError("must not sleep")
+
+        monkeypatch.setattr(clientquery, "asyncio", types.SimpleNamespace(sleep=no_sleep))
+        conn = FakeBESConnection()
+        queue_results(conn, [[]])
+        summary = await clientquery.poll_client_query(
+            conn, 42, timeout_seconds=10, poll_interval_seconds=5
+        )
+        assert summary["stop_reason"] == "timeout"
+        assert summary["polls"] == 1

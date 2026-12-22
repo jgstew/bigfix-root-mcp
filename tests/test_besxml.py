@@ -74,3 +74,16 @@ class TestElementToDict:
         bomb = '<?xml version="1.0"?><!DOCTYPE d [<!ENTITY e "x">]><r><a>&e;</a></r>'
         out = besxml.xml_to_dict(bomb)
         assert out["r"]["a"] != "x"
+
+
+class TestMixedContentCharacterization:
+    """Pins today's behavior for an element holding both text and children
+    (issue #72: code due to move upstream to besapi)."""
+
+    def test_text_beside_children_is_kept_under_hash_text(self):
+        out = besxml.xml_to_dict("<r>hello<a>one</a></r>")
+        assert out == {"r": {"a": "one", "#text": "hello"}}
+
+    def test_whitespace_beside_children_is_dropped(self):
+        out = besxml.xml_to_dict("<r>\n  <a>one</a>\n</r>")
+        assert out == {"r": {"a": "one"}}
