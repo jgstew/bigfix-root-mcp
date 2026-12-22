@@ -273,6 +273,23 @@ class TestRelevanceLiteralCharacterization:
     def test_other_punctuation_passes_through(self):
         assert content._relevance_literal("A&B {x} 'y' %") == "a&b {x} 'y' %"
 
+    @pytest.mark.parametrize(
+        ("term", "expected"),
+        [
+            # lower(), not casefold(): sharp s stays, dotted I gains a combining dot
+            ("Stra\u00dfe", "stra\u00dfe"),
+            ("\u0130x", "i\u0307x"),
+            # None is stringified, so the search is for the word "none"
+            (None, "none"),
+            # control characters pass through into the literal unchanged
+            ("a\nb", "a\nb"),
+            ("a\r\nb", "a\r\nb"),
+            ("a\x00b", "a\x00b"),
+        ],
+    )
+    def test_case_folding_and_pass_through(self, term, expected):
+        assert content._relevance_literal(term) == expected
+
     def test_content_search_refuses_a_quote_too(self):
         with pytest.raises(ValueError, match="double quote"):
             content.build_content_search_relevance("fixlet", 'a"b')
@@ -284,10 +301,16 @@ class TestIntIdCharacterization:
         with pytest.raises(ValueError, match="computer_id must be an integer"):
             content.get_computer(_conn_with("<BESAPI/>"), bad)
 
-    def test_numeric_string_is_accepted(self):
+    # _int_id is a bare int(): floats truncate, bools are ints, and
+    # surrounding whitespace is accepted
+    @pytest.mark.parametrize(
+        ("value", "path"),
+        [("7", "computer/7"), (7.9, "computer/7"), (True, "computer/1"), (" 7 ", "computer/7")],
+    )
+    def test_accepted_ids_and_the_path_they_produce(self, value, path):
         conn = _conn_with("<BESAPI/>")
-        content.get_computer(conn, "7")
-        assert conn.calls[0][1] == "computer/7"
+        content.get_computer(conn, value)
+        assert conn.calls[0][1] == path
 
 
 class TestSitePathMapCharacterization:

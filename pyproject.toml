@@ -207,10 +207,12 @@ exclude_also = [
     "raise NotImplementedError",
 ]
 # A floor that is only ever raised (issue #72): 96.04% before the
-# characterization tests, 96.83% after them (Python 3.14; 3.13 in CI measures
-# 96.90%), rounded down. Raise it when tests push the total up; never lower it
-# to make a change pass. CI runs `pytest --cov`, which fails below it.
+# characterization tests; after them 96.83% on Python 3.14 (unrounded 96.8265)
+# and 96.90% on 3.13 in CI. Rounded *down* to 96.82, so pytest-cov's summary
+# line (which compares the unrounded total) does not print FAIL on a passing
+# run. Raise it when tests push the total up; never lower it to make a change
+# pass. CI runs `pytest --cov`, which fails below it.
 # precision = 2 because coverage compares the *rounded* total: at the default
 # precision 0, 96.83% displays as 97% and passes a floor of 97.
 precision = 2
-fail_under = 96.83
+fail_under = 96.82
