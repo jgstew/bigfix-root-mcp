@@ -204,8 +204,9 @@ with different code (every file agreed on the number of `Q:` lines).
 
 Known limits:
 - PDF conversion uses `pypdf`, a **dev-only** dependency (`[dependency-groups]
-  dev`, `>=6.20.1`, locked at 6.20.1, uploaded 2026-10-12 so inside the 7-day
-  cooldown). The server never imports it, and without it PDF sources are
+  dev`, `>=7.2.0`, the first release fixing GHSA-vxwm-8m4v-3m2w; `uv.lock`
+  holds the exact version, within the 7-day cooldown). The server never
+  imports it, and without it PDF sources are
   skipped with a message. Tested against real `pypdf` with small generated
   PDFs (`tests/ingest_pdf.py`).
 - Both vendor PDFs were fetched on 2026-10-21 and indexed: core-inspectors-guide
